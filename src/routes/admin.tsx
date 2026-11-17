@@ -1,0 +1,252 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Flame, Search, ShieldAlert, Trash2 } from "lucide-react";
+import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/PageHeader";
+import { CategoryChip, DemoTag, PriorityBadge } from "@/components/reports/Badges";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useReportMutations, useReports } from "@/hooks/use-reports";
+import { CATEGORIES, CATEGORY_LIST, PRIORITIES, STATUSES } from "@/lib/domain/catalog";
+import { PRIORITY_IDS, STATUS_IDS, type Priority, type Report, type ReportStatus } from "@/lib/domain/types";
+import { formatDateAr, formatNumberAr } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/admin")({
+  head: () => ({
+    meta: [
+      { title: "لوحة الإدارة | عين المدينة" },
+      { name: "description", content: "إحصائيات البلاغات، مستويات الأولوية، وإدارة حالة كل بلاغ." },
+      { property: "og:title", content: "لوحة الإدارة | عين المدينة" },
+      { property: "og:description", content: "متابعة وإدارة بلاغات البنية التحتية في المدينة." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: AdminPage,
+});
+
+const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)"];
+
+function sortByPriority(a: Report, b: Report) {
+  return PRIORITIES[b.priority].rank - PRIORITIES[a.priority].rank || b.createdAt.localeCompare(a.createdAt);
+}
+
+function AdminPage() {
+  const { data: reports = [], isLoading } = useReports();
+  const m = useReportMutations();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState<ReportStatus | "all">("all");
+  const [priority, setPriority] = useState<Priority | "all">("all");
+
+  const stats = useMemo(() => {
+    const open = reports.filter((r) => !["resolved", "rejected"].includes(r.status));
+    return {
+      total: reports.length,
+      open: open.length,
+      resolved: reports.filter((r) => r.status === "resolved").length,
+      urgent: open.filter((r) => r.priority === "critical" || r.priority === "high").length,
+      untriaged: open.filter((r) => r.priority === "unset").length,
+      byCategory: CATEGORY_LIST.map((c) => ({ name: c.labelAr, value: reports.filter((r) => r.category === c.id).length })),
+      byStatus: STATUS_IDS.map((s) => ({ name: STATUSES[s].labelAr, value: reports.filter((r) => r.status === s).length })).filter((x) => x.value > 0),
+      byPriority: PRIORITY_IDS.map((p) => ({ id: p, value: reports.filter((r) => r.priority === p).length })),
+    };
+  }, [reports]);
+
+  const rows = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return reports
+      .filter((r) => (status === "all" || r.status === status) && (priority === "all" || r.priority === priority))
+      .filter((r) => !term || r.code.toLowerCase().includes(term) || r.description.toLowerCase().includes(term) || (r.location.address ?? "").toLowerCase().includes(term))
+      .sort(sortByPriority);
+  }, [reports, q, status, priority]);
+
+  const hasDemo = reports.some((r) => r.isDemo);
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="الإدارة"
+        title="لوحة التحكم"
+        description="راقب البلاغات، حدّد الأولويات، وحدّث حالات المعالجة."
+        actions={
+          hasDemo && (
+            <Button variant="glass" onClick={() => m.clearDemo.mutate(undefined, { onSuccess: () => toast.success("تم حذف البلاغات التجريبية") })}>
+              <Trash2 /> حذف البيانات التجريبية
+            </Button>
+          )
+        }
+      />
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
+          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" />
+          <p className="leading-7">
+            نسخة عرض: اللوحة مفتوحة دون تسجيل دخول وتعمل على بيانات هذا الجهاز. سيُضاف التحقق من صلاحيات المشرفين عند ربط قاعدة البيانات.
+            الأولويات هنا يحددها المشرف يدويًا.
+          </p>
+        </div>
+
+        {/* KPIs */}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <Kpi icon={ClipboardList} label="إجمالي البلاغات" value={stats.total} tone="text-primary" />
+          <Kpi icon={Clock} label="بلاغات مفتوحة" value={stats.open} tone="text-chart-5" />
+          <Kpi icon={Flame} label="عاجلة (حرجة/عالية)" value={stats.urgent} tone="text-priority-critical" />
+          <Kpi icon={AlertTriangle} label="بانتظار تحديد الأولوية" value={stats.untriaged} tone="text-warning" />
+          <Kpi icon={CheckCircle2} label="تم حلها" value={stats.resolved} tone="text-emerald" />
+        </div>
+
+        {/* Charts */}
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="panel p-5 lg:col-span-2">
+            <h2 className="mb-4 font-bold">البلاغات حسب التصنيف</h2>
+            <div className="h-64" dir="ltr">
+              <ResponsiveContainer>
+                <BarChart data={stats.byCategory} margin={{ left: -20 }}>
+                  <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} interval={0} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip cursor={{ fill: "var(--secondary)" }} contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, direction: "rtl" }} />
+                  <Bar dataKey="value" name="عدد" radius={[8, 8, 0, 0]}>
+                    {stats.byCategory.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <div className="panel p-5">
+            <h2 className="mb-4 font-bold">توزيع الحالات</h2>
+            {stats.byStatus.length === 0 ? (
+              <p className="py-16 text-center text-sm text-muted-foreground">لا توجد بيانات بعد</p>
+            ) : (
+              <>
+                <div className="h-44" dir="ltr">
+                  <ResponsiveContainer>
+                    <PieChart>
+                      <Pie isAnimationActive={false} data={stats.byStatus} dataKey="value" nameKey="name" innerRadius={45} outerRadius={75} paddingAngle={3} stroke="none">
+                        {stats.byStatus.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                      </Pie>
+                      <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12 }} itemStyle={{ color: "var(--foreground)" }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <ul className="mt-3 grid grid-cols-2 gap-1 text-xs">
+                  {stats.byStatus.map((s, i) => (
+                    <li key={s.name} className="flex items-center gap-1.5">
+                      <span className="size-2.5 rounded-full" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
+                      {s.name} ({formatNumberAr(s.value)})
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Priority levels */}
+        <div className="panel p-5">
+          <h2 className="mb-4 font-bold">مستويات الأولوية</h2>
+          <div className="space-y-3">
+            {stats.byPriority.map((p) => (
+              <div key={p.id} className="flex items-center gap-3">
+                <span className="w-24 shrink-0 text-sm">{PRIORITIES[p.id].labelAr}</span>
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-secondary">
+                  <div className={cn("h-full rounded-full transition-all", PRIORITIES[p.id].dot)} style={{ width: `${stats.total ? (p.value / stats.total) * 100 : 0}%` }} />
+                </div>
+                <span className="w-8 text-start text-sm font-bold">{formatNumberAr(p.value)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Management */}
+        <div className="panel overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-border p-4 md:flex-row md:items-center">
+            <h2 className="font-bold md:me-auto">إدارة البلاغات</h2>
+            <div className="relative">
+              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث بالرمز أو الوصف" className="bg-surface ps-9 md:w-64" />
+            </div>
+            <Select value={status} onValueChange={(v) => setStatus(v as ReportStatus | "all")}>
+              <SelectTrigger className="bg-surface md:w-40" aria-label="تصفية بالحالة"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">كل الحالات</SelectItem>
+                {STATUS_IDS.map((s) => <SelectItem key={s} value={s}>{STATUSES[s].labelAr}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={priority} onValueChange={(v) => setPriority(v as Priority | "all")}>
+              <SelectTrigger className="bg-surface md:w-40" aria-label="تصفية بالأولوية"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">كل الأولويات</SelectItem>
+                {PRIORITY_IDS.map((p) => <SelectItem key={p} value={p}>{PRIORITIES[p].labelAr}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {isLoading ? (
+            <p className="p-10 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
+          ) : rows.length === 0 ? (
+            <p className="p-10 text-center text-sm text-muted-foreground">لا توجد بلاغات مطابقة.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {rows.map((r) => (
+                <li key={r.id} className="grid gap-4 p-4 lg:grid-cols-[auto_1fr_auto] lg:items-center">
+                  {r.imageDataUrl ? (
+                    <img src={r.imageDataUrl} alt="" className="size-16 rounded-lg object-cover" loading="lazy" />
+                  ) : (
+                    <span className="hidden size-16 place-items-center rounded-lg bg-navy-deep text-2xl lg:grid">{CATEGORIES[r.category].emoji}</span>
+                  )}
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CategoryChip category={r.category} />
+                      <Link to="/track" search={{ code: r.code }} className="font-mono text-xs font-bold text-primary" dir="ltr">{r.code}</Link>
+                      {r.isDemo && <DemoTag />}
+                      <PriorityBadge priority={r.priority} />
+                    </div>
+                    <p className="line-clamp-2 text-sm text-muted-foreground">{r.description}</p>
+                    <p className="text-xs text-muted-foreground">{r.location.address ? `${r.location.address} · ` : ""}{formatDateAr(r.createdAt)}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select value={r.priority} onValueChange={(v) => m.updatePriority.mutate({ id: r.id, priority: v as Priority }, { onSuccess: () => toast.success("تم تحديث الأولوية") })}>
+                      <SelectTrigger className="w-32 bg-surface" aria-label="الأولوية"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {PRIORITY_IDS.map((p) => <SelectItem key={p} value={p}>{PRIORITIES[p].labelAr}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Select value={r.status} onValueChange={(v) => m.updateStatus.mutate({ id: r.id, status: v as ReportStatus, note: "تحديث من الإدارة" }, { onSuccess: () => toast.success("تم تحديث الحالة") })}>
+                      <SelectTrigger className="w-36 bg-surface" aria-label="الحالة"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {STATUS_IDS.map((s) => <SelectItem key={s} value={s}>{STATUSES[s].labelAr}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="حذف البلاغ"
+                      className="text-destructive hover:bg-destructive/15 hover:text-destructive"
+                      onClick={() => {
+                        if (confirm("حذف هذا البلاغ نهائيًا؟")) m.remove.mutate(r.id, { onSuccess: () => toast.success("تم حذف البلاغ") });
+                      }}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Kpi({ icon: Icon, label, value, tone }: { icon: typeof Clock; label: string; value: number; tone: string }) {
+  return (
+    <div className="panel p-5">
+      <Icon className={cn("mb-3 size-6", tone)} />
+      <p className="text-3xl font-black">{formatNumberAr(value)}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+    </div>
+  );
+}

@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture
+- Pages read/write reports only through `getReportRepository()` (src/services/reports); swap the localStorage adapter for the Supabase adapter there so pages never change.
+- AI agents implement the contracts in src/services/ai/types.ts and are returned by `getAgentProvider()`; while it reports `configured: false`, the UI must show "awaiting integration" and never render analysis results.
+- Model/API calls must run server-side (createServerFn) so keys never reach the browser.
+- Leaflet maps are browser-only: import them only through src/components/map/LazyMaps.tsx (ClientOnly + lazy).
+- Default city and branding live in src/config/app.ts.
+- Report priority is set by an administrator; nothing auto-assigns it before real AI integration.
