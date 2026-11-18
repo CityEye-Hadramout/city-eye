@@ -5,3 +5,13 @@
 - [x] Tests + verification
 - [ ] Later (needs user go-ahead): connect a database and admin login
 - [ ] Later (needs an AI API choice): activate the four agents
+
+## Phase 2 — real backend + AI (requested 2026-11-18)
+- [ ] Database: grants, RLS, admin role check, agent results table, demo rows flagged
+- [ ] Secure server functions: submit, track by code, public map/stats, admin ops
+- [ ] Image upload to private storage + signed URLs
+- [ ] Admin sign-in (Supabase Auth + user_roles)
+- [ ] Four AI agents via Lovable AI (vision → verification → decision → monitoring) persisted
+- [ ] Scheduled + admin-triggered monitoring
+- [ ] Wire all six pages to real data
+- [ ] End-to-end test, README, roadmap
