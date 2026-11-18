@@ -14,6 +14,62 @@ export type Database = {
   }
   public: {
     Tables: {
+      agent_runs: {
+        Row: {
+          agent: string
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          input: Json | null
+          model: string | null
+          output: Json | null
+          pipeline_id: string | null
+          report_id: string | null
+          started_at: string
+          state: string
+          trigger: string
+        }
+        Insert: {
+          agent: string
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json | null
+          model?: string | null
+          output?: Json | null
+          pipeline_id?: string | null
+          report_id?: string | null
+          started_at?: string
+          state: string
+          trigger?: string
+        }
+        Update: {
+          agent?: string
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json | null
+          model?: string | null
+          output?: Json | null
+          pipeline_id?: string | null
+          report_id?: string | null
+          started_at?: string
+          state?: string
+          trigger?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_runs_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       report_events: {
         Row: {
           at: string | null
@@ -56,6 +112,7 @@ export type Database = {
           description: string
           id: string
           image_path: string | null
+          is_demo: boolean
           lat: number
           lng: number
           priority: string
@@ -73,6 +130,7 @@ export type Database = {
           description: string
           id?: string
           image_path?: string | null
+          is_demo?: boolean
           lat: number
           lng: number
           priority?: string
@@ -90,6 +148,7 @@ export type Database = {
           description?: string
           id?: string
           image_path?: string | null
+          is_demo?: boolean
           lat?: number
           lng?: number
           priority?: string
@@ -123,7 +182,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      admin_set_priority: {
+        Args: { _priority: string; _report_id: string }
+        Returns: undefined
+      }
+      admin_update_status: {
+        Args: { _note?: string; _report_id: string; _status: string }
+        Returns: undefined
+      }
+      has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
