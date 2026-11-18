@@ -1,38 +1,36 @@
-import type { CategoryId, Priority, Report } from "@/lib/domain/types";
+import type {
+  AgentId,
+  DecisionOutput,
+  ReportMonitoringOutput,
+  VerificationOutput,
+  VisionOutput,
+} from "@/lib/domain/ai-schemas";
+import type { CategoryId, Report } from "@/lib/domain/types";
 
 /** Contracts for the four collaborating agents. Implementations plug into ./pipeline.ts. */
 
-export type AgentId = "vision" | "verification" | "decision" | "monitoring";
-
+export type { AgentId };
 export type AgentRuntimeStatus = "not_configured" | "ready" | "error";
 
-export interface VisionResult {
-  detectedCategory: CategoryId;
-  severity: Priority;
-  confidence: number; // 0..1, reported by the model
-  visualFindings: string[];
-}
+export type VisionResult = VisionOutput;
+export type VerificationResult = VerificationOutput;
+export type DecisionResult = DecisionOutput;
+export type MonitoringResult = ReportMonitoringOutput;
 
-export interface VerificationResult {
-  consistent: boolean; // image vs. description vs. category
-  duplicateOf?: string; // report id
-  notes: string;
-}
-
-export interface DecisionResult {
-  priority: Priority;
-  suggestedDepartment: string;
-  plan: string[];
-}
-
-export interface MonitoringResult {
-  escalate: boolean;
-  reason?: string;
+export interface NearbyReport {
+  id: string;
+  category: CategoryId;
+  status: string;
+  distanceM: number;
+  createdAt: string;
+  description: string;
 }
 
 export interface AgentContext {
-  report: Report;
-  nearby: Report[];
+  report: Pick<Report, "id" | "category" | "description" | "location" | "createdAt" | "status" | "priority">;
+  /** data: URL of the citizen photo, when one was uploaded. */
+  imageDataUrl: string | null;
+  nearby: NearbyReport[];
 }
 
 export interface VisionAgent {
@@ -45,14 +43,21 @@ export interface DecisionAgent {
   plan(ctx: AgentContext, vision: VisionResult, verification: VerificationResult): Promise<DecisionResult>;
 }
 export interface MonitoringAgent {
-  check(ctx: AgentContext): Promise<MonitoringResult>;
+  check(ctx: AgentContext, decision: DecisionResult): Promise<MonitoringResult>;
 }
 
 export interface AgentProvider {
   readonly name: string;
+  readonly model: string | null;
   readonly configured: boolean;
-  vision?: VisionAgent;
-  verification?: VerificationAgent;
-  decision?: DecisionAgent;
-  monitoring?: MonitoringAgent;
+  vision?: VisionAgent | undefined;
+  verification?: VerificationAgent | undefined;
+  decision?: DecisionAgent | undefined;
+  monitoring?: MonitoringAgent | undefined;
+}
+
+export interface PipelineHooks {
+  onAgentStart?(agent: AgentId, input: unknown): Promise<void> | void;
+  onAgentDone?(agent: AgentId, output: unknown): Promise<void> | void;
+  onAgentFail?(agent: AgentId, error: string): Promise<void> | void;
 }

@@ -1,3 +1,5 @@
+import type { DecisionOutput, ReportMonitoringOutput, VerificationOutput, VisionOutput } from "./ai-schemas";
+
 /** Core domain model — shared by UI, local storage and the future Supabase/AI adapters. */
 
 export const CATEGORY_IDS = [
@@ -35,41 +37,81 @@ export interface TimelineEntry {
 }
 
 /**
- * AI analysis slot. Stays `not_configured` until a real multimodal provider is connected.
- * The UI must never show analysis content unless `state === "completed"` from a real provider.
+ * AI analysis state stored on each report (reports.ai). Written only by the server pipeline.
+ * The UI shows agent outputs only when `state === "completed"`.
  */
+export type AgentStage = "vision" | "verification" | "decision" | "monitoring";
+
 export type AiAnalysisState =
   | { state: "not_configured" }
+  | { state: "skipped"; reason: string }
   | { state: "queued"; queuedAt: string }
-  | { state: "failed"; error: string; at: string }
+  | { state: "running"; startedAt: string; stage: AgentStage; pipelineId: string }
+  | { state: "failed"; at: string; stage: AgentStage | null; error: string; pipelineId?: string | undefined }
   | {
       state: "completed";
-      provider: string;
       at: string;
-      detectedCategory?: CategoryId | undefined;
-      severity?: Priority | undefined;
-      confidence?: number | undefined;
-      summary?: string | undefined;
+      model: string;
+      pipelineId: string;
+      vision: VisionOutput;
+      verification: VerificationOutput;
+      decision: DecisionOutput;
+      monitoring: ReportMonitoringOutput;
     };
 
+/** Full report, visible to administrators only. */
 export interface Report {
   id: string;
-  code: string; // public tracking code, e.g. CE-7K3QP9
+  code: string; // private tracking code, e.g. CE-7K3QP9XA
   category: CategoryId;
   description: string;
-  imageDataUrl?: string | undefined;
+  imageUrl: string | null; // short-lived signed URL
   location: GeoPoint & { address?: string | undefined };
   reporterName?: string | undefined;
   reporterContact?: string | undefined;
   status: ReportStatus;
-  /** Set by a human administrator. Never inferred automatically before AI integration. */
+  /** Final priority — set by an administrator (AI only recommends). */
   priority: Priority;
   createdAt: string;
   updatedAt: string;
   timeline: TimelineEntry[];
   ai: AiAnalysisState;
-  /** Sample record shipped for demonstration; can be cleared from the admin dashboard. */
-  isDemo?: boolean | undefined;
+  isDemo: boolean;
+}
+
+/** Sanitized report for the public map: no text, photo, tracking code or reporter details. */
+export interface PublicReport {
+  id: string;
+  category: CategoryId;
+  status: ReportStatus;
+  priority: Priority;
+  location: GeoPoint & { address?: string | undefined };
+  createdAt: string;
+  isDemo: boolean;
+}
+
+/** What a citizen sees when tracking their own report by code. */
+export interface TrackedReport {
+  code: string;
+  category: CategoryId;
+  description: string;
+  imageUrl: string | null;
+  location: GeoPoint & { address?: string | undefined };
+  status: ReportStatus;
+  priority: Priority;
+  createdAt: string;
+  updatedAt: string;
+  timeline: TimelineEntry[];
+  aiState: AiAnalysisState["state"];
+  isDemo: boolean;
+}
+
+export interface PublicStats {
+  total: number;
+  open: number;
+  resolved: number;
+  analyzed: number;
+  demo: number;
 }
 
 export interface NewReportInput {
