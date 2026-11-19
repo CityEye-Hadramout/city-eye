@@ -70,6 +70,24 @@ export type Database = {
           },
         ]
       }
+      rate_limits: {
+        Row: {
+          count: number
+          key: string
+          window_start: string
+        }
+        Insert: {
+          count?: number
+          key: string
+          window_start?: string
+        }
+        Update: {
+          count?: number
+          key?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
       report_events: {
         Row: {
           at: string | null
@@ -106,6 +124,7 @@ export type Database = {
         Row: {
           address: string | null
           ai: Json
+          ai_review: Json | null
           category: string
           code: string
           created_at: string | null
@@ -124,6 +143,7 @@ export type Database = {
         Insert: {
           address?: string | null
           ai?: Json
+          ai_review?: Json | null
           category: string
           code: string
           created_at?: string | null
@@ -142,6 +162,7 @@ export type Database = {
         Update: {
           address?: string | null
           ai?: Json
+          ai_review?: Json | null
           category?: string
           code?: string
           created_at?: string | null
@@ -189,6 +210,10 @@ export type Database = {
       admin_update_status: {
         Args: { _note?: string; _report_id: string; _status: string }
         Returns: undefined
+      }
+      check_rate_limit: {
+        Args: { _key: string; _max: number; _window_seconds: number }
+        Returns: boolean
       }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
     }
