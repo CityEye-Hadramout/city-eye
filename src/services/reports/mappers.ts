@@ -41,7 +41,7 @@ export function toPublicReport(r: Pick<ReportRow, "id" | "category" | "status" |
     category: r.category as CategoryId,
     status: r.status as ReportStatus,
     priority: r.priority as Priority,
-    location: { lat: roundCoord(r.lat), lng: roundCoord(r.lng), address: r.address ? r.address.slice(0, 80) : undefined },
+    location: { lat: roundCoord(r.lat), lng: roundCoord(r.lng), address: undefined },
     createdAt: r.created_at ?? "",
     isDemo: r.is_demo,
   };

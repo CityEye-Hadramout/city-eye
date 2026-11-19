@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Flame, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -8,10 +8,12 @@ import { CategoryChip, DemoTag, PriorityBadge } from "@/components/reports/Badge
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useReportMutations, useReports } from "@/hooks/use-reports";
+import { useReportMutations, useAdminReports, verifyAdmin } from "@/hooks/use-reports";
 import { CATEGORIES, CATEGORY_LIST, PRIORITIES, STATUSES } from "@/lib/domain/catalog";
 import { PRIORITY_IDS, STATUS_IDS, type Priority, type Report, type ReportStatus } from "@/lib/domain/types";
 import { formatDateAr, formatNumberAr } from "@/lib/format";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin")({
@@ -35,7 +37,34 @@ function sortByPriority(a: Report, b: Report) {
 }
 
 function AdminPage() {
-  const { data: reports = [], isLoading } = useReports();
+  const [allowed, setAllowed] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(true);
+  const qc = useQueryClient();
+  useEffect(() => {
+    let active = true;
+    verifyAdmin().then(v => { if (active) setAllowed(v.isAdmin); }).catch(() => {}).finally(() => { if (active) setBusy(false); });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      if (event === "SIGNED_OUT") { setAllowed(false); qc.removeQueries({ queryKey: ["reports", "admin"] }); }
+    });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, [qc]);
+  async function login(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      if (!(await verifyAdmin()).isAdmin) { await supabase.auth.signOut(); throw new Error("لا تملك صلاحية الإدارة"); }
+      setAllowed(true);
+    } catch { toast.error("تعذر تسجيل الدخول أو التحقق من صلاحية الإدارة"); } finally { setPassword(""); setBusy(false); }
+  }
+  if (busy) return <p className="p-10 text-center">جارٍ التحقق…</p>;
+  if (!allowed) return <div className="mx-auto max-w-md p-8"><form onSubmit={login} className="panel space-y-4 p-6"><h1 className="text-xl font-bold">تسجيل دخول الإدارة</h1><Input type="email" required placeholder="البريد الإلكتروني" value={email} onChange={e=>setEmail(e.target.value)} /><Input type="password" required placeholder="كلمة المرور" value={password} onChange={e=>setPassword(e.target.value)} /><Button type="submit">دخول</Button></form></div>;
+  return <><div className="mx-auto max-w-7xl p-4"><Button variant="outline" onClick={async()=>{ const {error}=await supabase.auth.signOut(); if(error) toast.error("تعذر تسجيل الخروج"); }}>تسجيل الخروج</Button></div><AdminDashboard /></>;
+}
+function AdminDashboard() {
+  const { data: reports = [], isLoading, isError } = useAdminReports();
   const m = useReportMutations();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<ReportStatus | "all">("all");
@@ -83,7 +112,7 @@ function AdminPage() {
         <div className="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
           <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" />
           <p className="leading-7">
-            نسخة عرض: اللوحة مفتوحة دون تسجيل دخول وتعمل على بيانات هذا الجهاز. سيُضاف التحقق من صلاحيات المشرفين عند ربط قاعدة البيانات.
+            {isError ? "تعذر تحميل البيانات أو التحقق من الصلاحيات." : "البيانات من قاعدة البيانات. يتطلب الوصول صلاحية الإدارة."}
             الأولويات هنا يحددها المشرف يدويًا.
           </p>
         </div>
@@ -191,8 +220,8 @@ function AdminPage() {
             <ul className="divide-y divide-border">
               {rows.map((r) => (
                 <li key={r.id} className="grid gap-4 p-4 lg:grid-cols-[auto_1fr_auto] lg:items-center">
-                  {r.imageDataUrl ? (
-                    <img src={r.imageDataUrl} alt="" className="size-16 rounded-lg object-cover" loading="lazy" />
+                  {r.imageUrl ? (
+                    <img src={r.imageUrl} alt="" className="size-16 rounded-lg object-cover" loading="lazy" />
                   ) : (
                     <span className="hidden size-16 place-items-center rounded-lg bg-navy-deep text-2xl lg:grid">{CATEGORIES[r.category].emoji}</span>
                   )}

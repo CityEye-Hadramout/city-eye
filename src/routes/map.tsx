@@ -26,7 +26,7 @@ export const Route = createFileRoute("/map")({
 });
 
 function MapPage() {
-  const { data: reports = [], isLoading } = useReports();
+  const { data: reports = [], isLoading, isError } = useReports();
   const [cats, setCats] = useState<CategoryId[]>([]);
   const [status, setStatus] = useState<ReportStatus | "all">("all");
   const [priority, setPriority] = useState<Priority | "all">("all");
@@ -93,7 +93,8 @@ function MapPage() {
         </div>
         <ul className="max-h-[60vh] flex-1 divide-y divide-border overflow-y-auto lg:max-h-none">
           {isLoading && <li className="p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</li>}
-          {!isLoading && filtered.length === 0 && (
+          {isError && <li className="p-6 text-destructive">تعذر تحميل البلاغات من قاعدة البيانات.</li>}
+          {!isError && !isLoading && filtered.length === 0 && (
             <li className="p-8 text-center text-sm text-muted-foreground">
               لا توجد بلاغات مطابقة. <Link to="/report" className="font-bold text-primary">أضف بلاغًا</Link>
             </li>
@@ -108,12 +109,12 @@ function MapPage() {
                   <CategoryChip category={r.category} />
                   {r.isDemo && <DemoTag />}
                 </div>
-                <p className="line-clamp-2 text-sm text-muted-foreground">{r.description}</p>
+                
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={r.status} />
                   <PriorityBadge priority={r.priority} />
                   <span className="ms-auto flex items-center gap-1 text-xs text-muted-foreground">
-                    <MapPin className="size-3" /> {r.location.address || formatDateAr(r.createdAt)}
+                    <MapPin className="size-3" /> {formatDateAr(r.createdAt)}
                   </span>
                 </div>
               </button>

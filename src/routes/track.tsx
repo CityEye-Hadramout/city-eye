@@ -33,7 +33,7 @@ function TrackPage() {
   const navigate = useNavigate({ from: "/track" });
   const [input, setInput] = useState(code);
   useEffect(() => setInput(code), [code]);
-  const { data: report, isFetching, isFetched } = useReportByCode(code);
+  const { data: report, isFetching, isFetched, isError } = useReportByCode(code);
 
   return (
     <div>
@@ -64,11 +64,12 @@ function TrackPage() {
           <div className="flex justify-center py-10 text-muted-foreground"><Loader2 className="animate-spin" /></div>
         )}
 
-        {code && isFetched && !isFetching && !report && (
+        {code && isError && <p className="text-destructive">تعذر تحميل البلاغ. تحقق من الاتصال وأعد المحاولة.</p>}
+        {code && !isError && isFetched && !isFetching && !report && (
           <div className="panel p-8 text-center">
             <XCircle className="mx-auto size-12 text-destructive" />
             <p className="mt-3 font-bold">لم يتم العثور على بلاغ بالرمز <span dir="ltr" className="font-mono">{code}</span></p>
-            <p className="mt-1 text-sm text-muted-foreground">تأكد من الرمز. البلاغات محفوظة حاليًا على الجهاز الذي أُرسلت منه.</p>
+            <p className="mt-1 text-sm text-muted-foreground">تأكد من رمز التتبع الذي حصلت عليه عند الإرسال.</p>
           </div>
         )}
 
@@ -82,8 +83,8 @@ function TrackPage() {
         {report && (
           <div className="grid animate-fade-up gap-6 md:grid-cols-[1fr_1.1fr]">
             <div className="panel overflow-hidden">
-              {report.imageDataUrl ? (
-                <img src={report.imageDataUrl} alt="صورة البلاغ" className="h-56 w-full object-cover" />
+              {report.imageUrl ? (
+                <img src={report.imageUrl} alt="صورة البلاغ" className="h-56 w-full object-cover" />
               ) : (
                 <div className="grid h-40 place-items-center bg-navy-deep bg-city-grid text-sm text-muted-foreground">لا توجد صورة مرفقة</div>
               )}
@@ -102,7 +103,7 @@ function TrackPage() {
                 </p>
                 <div className="rounded-xl border border-border bg-surface p-3">
                   <p className="mb-2 text-xs font-bold text-muted-foreground">تحليل الوكلاء الذكيين</p>
-                  <AiPendingBadge />
+                  <AiPendingBadge state={report.aiState} />
                 </div>
                 <p className="text-xs text-muted-foreground">رمز التتبع: <span dir="ltr" className="font-mono font-bold text-primary">{report.code}</span></p>
               </div>

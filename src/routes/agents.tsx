@@ -2,10 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, CircleDashed, Database, FileInput, KeyRound, PlugZap, UserCheck, Users } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { useReports } from "@/hooks/use-reports";
+
 import { formatNumberAr } from "@/lib/format";
 import { AGENTS } from "@/services/ai/agents";
-import { getAgentProvider } from "@/services/ai/provider";
+
 
 export const Route = createFileRoute("/agents")({
   head: () => ({
@@ -29,9 +29,7 @@ const CHECKLIST = [
 ];
 
 function AgentsPage() {
-  const provider = getAgentProvider();
-  const { data: reports = [] } = useReports();
-  const awaiting = reports.filter((r) => r.ai.state === "not_configured").length;
+
 
   return (
     <div>
@@ -48,16 +46,16 @@ function AgentsPage() {
               <CircleDashed className="size-6 text-muted-foreground" />
             </span>
             <div>
-              <p className="font-bold">حالة النظام: {provider.configured ? "متصل" : "غير مُفعّل — بانتظار ربط نموذج الذكاء الاصطناعي"}</p>
+              <p className="font-bold">حالة النظام: لم يتم التحقق من التشغيل بعد</p>
               <p className="mt-1 text-sm leading-7 text-muted-foreground">
-                لا يعمل أي وكيل حاليًا، ولا تُولَّد أي نتائج تحليل. البلاغات تُستقبل وتُدار يدويًا من لوحة الإدارة إلى حين الربط.
+                تُعرض هنا بنية الوكلاء. سيتم التحقق من إعداد المزود ونتائج التحليل الفعلية في مرحلة التفعيل.
               </p>
             </div>
           </div>
           <div className="panel p-5">
             <p className="text-xs text-muted-foreground">بلاغات بانتظار التحليل</p>
-            <p className="mt-1 text-4xl font-black text-primary">{formatNumberAr(awaiting)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">ستُعالج تلقائيًا بعد تفعيل الوكلاء</p>
+            <p className="mt-1 text-4xl font-black text-primary">—</p>
+            <p className="mt-1 text-xs text-muted-foreground">لم يتم تحميل إحصائيات التحليل بعد</p>
           </div>
         </div>
 
@@ -99,7 +97,7 @@ function AgentsPage() {
                   </div>
                 </div>
                 <span className="shrink-0 rounded-full border border-dashed border-muted-foreground/50 px-2.5 py-1 text-xs font-semibold text-muted-foreground">
-                  غير مُفعّل
+                  غير مختبر
                 </span>
               </div>
               <p className="leading-7 text-muted-foreground">{a.roleAr}</p>

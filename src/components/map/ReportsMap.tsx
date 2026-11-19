@@ -2,7 +2,7 @@ import L from "leaflet";
 import { useEffect, useRef } from "react";
 import { APP_CONFIG } from "@/config/app";
 import { CATEGORIES, PRIORITIES, STATUSES } from "@/lib/domain/catalog";
-import type { Report } from "@/lib/domain/types";
+import type { PublicReport } from "@/lib/domain/types";
 import { OSM_ATTRIBUTION, OSM_TILES, reportIcon } from "./leaflet-helpers";
 
 function escapeHtml(s: string) {
@@ -10,7 +10,7 @@ function escapeHtml(s: string) {
 }
 
 interface Props {
-  reports: Report[];
+  reports: PublicReport[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   className?: string;
@@ -54,10 +54,7 @@ export default function ReportsMap({ reports, selectedId, onSelect, className }:
       m.bindPopup(
         `<div style="min-width:190px">
           <div style="font-weight:800;margin-bottom:4px">${cat.emoji} ${cat.labelAr}</div>
-          <div style="font-size:12px;opacity:.8;margin-bottom:6px">${escapeHtml(r.location.address ?? "")}</div>
-          <div style="font-size:13px;line-height:1.6;margin-bottom:8px">${escapeHtml(r.description.slice(0, 110))}</div>
           <div style="font-size:12px">الحالة: <b>${STATUSES[r.status].labelAr}</b> · الأولوية: <b>${PRIORITIES[r.priority].labelAr}</b></div>
-          <a href="/track?code=${r.code}" style="display:inline-block;margin-top:8px;font-weight:700">تتبع ${r.code} ←</a>
         </div>`,
       );
       m.on("click", () => onSelectRef.current?.(r.id));

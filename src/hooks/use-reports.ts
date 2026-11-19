@@ -1,53 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import type { NewReportInput, Priority, ReportStatus } from "@/lib/domain/types";
-import { getReportRepository } from "@/services/reports";
+import { submitReport, trackReport, listPublicReports, listAdminReports, adminUpdateStatus, adminSetPriority, adminDeleteReport, adminClearDemo, getAdminSession } from "@/services/reports/reports.functions";
 
-/** Reports live in browser storage for now, so queries only run after hydration. */
 function useHydratedFlag() {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   return hydrated;
 }
-
-export const reportKeys = {
-  all: ["reports"] as const,
-  byCode: (code: string) => ["reports", "code", code] as const,
-};
-
+export async function adminHeaders() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("يجب تسجيل الدخول أولاً");
+  return { Authorization: `Bearer ${session.access_token}` };
+}
+export async function verifyAdmin() {
+  return getAdminSession({ headers: await adminHeaders() });
+}
+export const reportKeys = { all: ["reports"] as const, public: ["reports", "public"] as const, admin: ["reports", "admin"] as const, byCode: (code: string) => ["reports", "code", code] as const };
 export function useReports() {
   const hydrated = useHydratedFlag();
-  return useQuery({
-    queryKey: reportKeys.all,
-    queryFn: () => getReportRepository().list(),
-    enabled: hydrated,
-  });
+  return useQuery({ queryKey: reportKeys.public, queryFn: () => listPublicReports(), enabled: hydrated, retry: false });
 }
-
+export function useAdminReports() {
+  const hydrated = useHydratedFlag();
+  return useQuery({ queryKey: reportKeys.admin, queryFn: async () => listAdminReports({ headers: await adminHeaders() }), enabled: hydrated, retry: false });
+}
 export function useReportByCode(code: string) {
   const hydrated = useHydratedFlag();
-  return useQuery({
-    queryKey: reportKeys.byCode(code),
-    queryFn: () => getReportRepository().getByCode(code),
-    enabled: hydrated && code.length > 0,
-  });
+  return useQuery({ queryKey: reportKeys.byCode(code), queryFn: () => trackReport({ data: { code } }), enabled: hydrated && code.length >= 3 && code.length <= 20, retry: false });
 }
-
 export function useReportMutations() {
   const qc = useQueryClient();
   const invalidate = () => qc.invalidateQueries({ queryKey: reportKeys.all });
-  const repo = getReportRepository();
   return {
-    create: useMutation({ mutationFn: (input: NewReportInput) => repo.create(input), onSuccess: invalidate }),
-    updateStatus: useMutation({
-      mutationFn: (v: { id: string; status: ReportStatus; note?: string }) => repo.updateStatus(v.id, v.status, v.note),
-      onSuccess: invalidate,
-    }),
-    updatePriority: useMutation({
-      mutationFn: (v: { id: string; priority: Priority }) => repo.updatePriority(v.id, v.priority),
-      onSuccess: invalidate,
-    }),
-    remove: useMutation({ mutationFn: (id: string) => repo.remove(id), onSuccess: invalidate }),
-    clearDemo: useMutation({ mutationFn: () => repo.clearDemo(), onSuccess: invalidate }),
+    create: useMutation({ mutationFn: (input: NewReportInput & { submissionKey: string }) => submitReport({ data: { submissionKey: input.submissionKey, category: input.category, description: input.description, lat: input.location.lat, lng: input.location.lng, address: input.location.address, reporterName: input.reporterName, reporterContact: input.reporterContact, imageDataUrl: input.imageDataUrl } }), onSuccess: invalidate }),
+    updateStatus: useMutation({ mutationFn: async (data: { id: string; status: ReportStatus; note?: string }) => adminUpdateStatus({ data, headers: await adminHeaders() }), onSuccess: invalidate }),
+    updatePriority: useMutation({ mutationFn: async (data: { id: string; priority: Priority }) => adminSetPriority({ data, headers: await adminHeaders() }), onSuccess: invalidate }),
+    remove: useMutation({ mutationFn: async (id: string) => adminDeleteReport({ data: { id }, headers: await adminHeaders() }), onSuccess: invalidate }),
+    clearDemo: useMutation({ mutationFn: async () => adminClearDemo({ headers: await adminHeaders() }), onSuccess: invalidate }),
   };
 }

@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useReportMutations } from "@/hooks/use-reports";
 import { CATEGORY_LIST, CATEGORIES } from "@/lib/domain/catalog";
-import { CATEGORY_IDS, type CategoryId, type GeoPoint, type Report } from "@/lib/domain/types";
+import { CATEGORY_IDS, type CategoryId, type GeoPoint } from "@/lib/domain/types";
 import { compressImage } from "@/lib/image";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +55,8 @@ function ReportPage() {
   const [contact, setContact] = useState("");
   const [errors, setErrors] = useState<Partial<Record<"category" | "description" | "location", string>>>({});
   const [locating, setLocating] = useState(false);
-  const [submitted, setSubmitted] = useState<Report | null>(null);
+  const [submitted, setSubmitted] = useState<{ id: string; code: string; aiState: string } | null>(null)
+  const submissionKey = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function onFile(file?: File) {
@@ -118,6 +119,7 @@ function ReportPage() {
     const d = parsed.data;
     try {
       const report = await create.mutateAsync({
+        submissionKey: (submissionKey.current ??= crypto.randomUUID()),
         category: d.category,
         description: d.description,
         imageDataUrl: image,
@@ -152,12 +154,12 @@ function ReportPage() {
               <Copy />
             </Button>
           </div>
-          <div className="mt-5 flex justify-center"><AiPendingBadge /></div>
+          <div className="mt-5 flex justify-center"><AiPendingBadge state={submitted.aiState} /></div>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button asChild variant="hero" size="lg">
               <Link to="/track" search={{ code: submitted.code }}>تتبع البلاغ</Link>
             </Button>
-            <Button variant="glass" size="lg" onClick={() => { setSubmitted(null); setDescription(""); setImage(undefined); setLocation(null); setAddress(""); }}>
+            <Button variant="glass" size="lg" onClick={() => { submissionKey.current = null; setSubmitted(null); setDescription(""); setImage(undefined); setLocation(null); setAddress(""); }}>
               بلاغ جديد
             </Button>
           </div>
@@ -285,7 +287,7 @@ function ReportPage() {
             إرسال البلاغ
           </Button>
           <p className="text-center text-xs leading-6 text-muted-foreground">
-            يُحفظ البلاغ حاليًا على هذا الجهاز (نسخة تجريبية) إلى حين ربط قاعدة البيانات.
+            يُحفظ البلاغ في قاعدة البيانات عند نجاح الإرسال.
           </p>
         </div>
       </form>

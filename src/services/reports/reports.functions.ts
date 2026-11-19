@@ -1,6 +1,6 @@
-import { createServerFn } from "@tanstack/react-start";
+﻿import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { requireAdmin } from "@/lib/server/admin-middleware";
+import { requireAdmin } from "@/lib/admin-middleware";
 import { parseAi, toAdminReport, type AdminReport } from "./mappers";
 import { codeSchema, idSchema, newReportSchema, priorityUpdateSchema, reviewSchema, statusUpdateSchema } from "./validation";
 
@@ -127,3 +127,4 @@ export const adminClearDemo = createServerFn({ method: "POST" })
     if (error) throw new Error("تعذر حذف البيانات التجريبية");
     return { deleted: count ?? 0 };
   });
+

@@ -36,11 +36,11 @@ export function DemoTag() {
   return <span className="rounded-md border border-warning/40 px-1.5 py-0.5 text-[10px] font-bold text-warning">تجريبي</span>;
 }
 
-export function AiPendingBadge({ className }: { className?: string }) {
+export function AiPendingBadge({ className, state = "not_configured" }: { className?: string; state?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full border border-dashed border-muted-foreground/50 px-2.5 py-0.5 text-xs font-semibold text-muted-foreground", className)}>
       <span className="size-1.5 rounded-full bg-muted-foreground" />
-      بانتظار ربط الذكاء الاصطناعي
+      {({ not_configured: "الذكاء الاصطناعي غير مهيأ", queued: "بانتظار التحليل", running: "جارٍ التحليل", completed: "اكتمل التحليل", failed: "تعذر التحليل", skipped: "تم تجاوز التحليل" } as Record<string,string>)[state] ?? "حالة التحليل غير معروفة"}
     </span>
   );
 }
