@@ -138,6 +138,7 @@ export type Database = {
           reporter_contact: string | null
           reporter_name: string | null
           status: string
+          submission_key: string | null
           updated_at: string | null
         }
         Insert: {
@@ -157,6 +158,7 @@ export type Database = {
           reporter_contact?: string | null
           reporter_name?: string | null
           status?: string
+          submission_key?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -176,6 +178,7 @@ export type Database = {
           reporter_contact?: string | null
           reporter_name?: string | null
           status?: string
+          submission_key?: string | null
           updated_at?: string | null
         }
         Relationships: []

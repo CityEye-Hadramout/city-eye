@@ -1,0 +1,2 @@
+ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS submission_key uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS reports_submission_key_uidx ON public.reports (submission_key) WHERE submission_key IS NOT NULL;

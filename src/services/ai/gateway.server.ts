@@ -3,7 +3,8 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError, NoObjectGeneratedError, Output, streamText, type UserContent } from "ai";
 import type { z } from "zod/v4";
 
-export const AI_MODEL = "openai/gpt-6-astra";
+/** Low-cost multimodal (text + image) model chosen for the academic prototype (verified in the gateway model list). */
+export const AI_MODEL = "openai/gpt-6-luna";
 const GATEWAY_BASE_URL = "https://ai.gateway.lovable.dev/v1";
 const RUN_ID_HEADER = "X-Lovable-AIG-Run-ID";
 
@@ -61,8 +62,25 @@ function toGatewayError(e: unknown): AiGatewayError {
   return new AiGatewayError(e instanceof Error ? e.message : String(e), null);
 }
 
-/** Streams a structured-output Responses call and returns the parsed object. */
+const isTransient = (e: AiGatewayError) => e.status === 429 || (e.status !== null && e.status >= 500);
+
+/** Structured call with one bounded retry for transient (429/5xx) failures only. */
 export async function structuredCall<S extends z.ZodType>(
+  session: GatewaySession,
+  opts: { schema: S; instructions: string; content: UserContent; effort?: "low" | "medium" },
+): Promise<z.infer<S>> {
+  try {
+    return await structuredCallOnce(session, opts);
+  } catch (e) {
+    const err = toGatewayError(e);
+    if (!isTransient(err)) throw err;
+    await new Promise((r) => setTimeout(r, 2000));
+    return structuredCallOnce(session, opts);
+  }
+}
+
+/** Streams a structured-output Responses call and returns the parsed object. */
+async function structuredCallOnce<S extends z.ZodType>(
   session: GatewaySession,
   opts: { schema: S; instructions: string; content: UserContent; effort?: "low" | "medium" },
 ): Promise<z.infer<S>> {

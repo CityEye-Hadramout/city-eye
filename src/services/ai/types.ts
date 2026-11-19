@@ -31,6 +31,8 @@ export interface AgentContext {
   /** data: URL of the citizen photo, when one was uploaded. */
   imageDataUrl: string | null;
   nearby: NearbyReport[];
+  /** Monitoring findings fed back to the Decision agent on an admin-requested reconsideration. */
+  monitoringFeedback?: string | undefined;
 }
 
 export interface VisionAgent {
