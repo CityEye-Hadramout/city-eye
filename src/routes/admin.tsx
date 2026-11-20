@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Flame, Search, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, BrainCircuit, CheckCircle2, ClipboardList, Clock, Flame, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
+import { AnalysisDialog } from "@/components/reports/AnalysisDialog";
 import { CategoryChip, DemoTag, PriorityBadge } from "@/components/reports/Badges";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,8 @@ function AdminDashboard() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<ReportStatus | "all">("all");
   const [priority, setPriority] = useState<Priority | "all">("all");
+  const [analysisId, setAnalysisId] = useState<string | null>(null);
+  const analysisReport = reports.find((r) => r.id === analysisId) ?? null;
 
   const stats = useMemo(() => {
     const open = reports.filter((r) => !["resolved", "rejected"].includes(r.status));
@@ -248,6 +251,9 @@ function AdminDashboard() {
                         {STATUS_IDS.map((s) => <SelectItem key={s} value={s}>{STATUSES[s].labelAr}</SelectItem>)}
                       </SelectContent>
                     </Select>
+                    <Button variant="soft" size="sm" onClick={() => setAnalysisId(r.id)}>
+                      <BrainCircuit /> عرض التحليل
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -266,6 +272,7 @@ function AdminDashboard() {
           )}
         </div>
       </div>
+      <AnalysisDialog report={analysisReport} allReports={reports} open={!!analysisReport} onOpenChange={(v) => !v && setAnalysisId(null)} />
     </div>
   );
 }

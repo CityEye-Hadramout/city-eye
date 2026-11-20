@@ -17,5 +17,5 @@
 - [ ] End-to-end test, README, roadmap
 
 ## Phase 3 — requested 2026-11-20 (scope limited to two items)
-- [ ] Admin: "عرض التحليل" dialog with the four agents' real outputs + approve/reject (human decision)
-- [ ] Agents page: live per-agent status from agent_runs (success/failed/last run, auto-refresh)
+- [x] Admin: "عرض التحليل" dialog with the four agents' real outputs + approve/reject (human decision) — built; live admin sign-in not verifiable from the sandbox
+- [x] Agents page: live per-agent status from agent_runs (success/failed/last run, auto-refresh every 15s) — verified in browser against real DB rows

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { NewReportInput, Priority, ReportStatus } from "@/lib/domain/types";
-import { submitReport, trackReport, listPublicReports, listAdminReports, adminUpdateStatus, adminSetPriority, adminDeleteReport, adminClearDemo, getAdminSession } from "@/services/reports/reports.functions";
+import { submitReport, trackReport, listPublicReports, listAdminReports, adminUpdateStatus, adminSetPriority, adminDeleteReport, adminClearDemo, getAdminSession, adminReviewRecommendation } from "@/services/reports/reports.functions";
+import { getAgentsOverview, getReportAgentRuns } from "@/services/ai/ai.functions";
 
 function useHydratedFlag() {
   const [hydrated, setHydrated] = useState(false);
@@ -24,7 +25,14 @@ export function useReports() {
 }
 export function useAdminReports() {
   const hydrated = useHydratedFlag();
-  return useQuery({ queryKey: reportKeys.admin, queryFn: async () => listAdminReports({ headers: await adminHeaders() }), enabled: hydrated, retry: false });
+  return useQuery({
+    queryKey: reportKeys.admin,
+    queryFn: async () => listAdminReports({ headers: await adminHeaders() }),
+    enabled: hydrated,
+    retry: false,
+    // Keep polling while any analysis is still in progress so results appear without a reload.
+    refetchInterval: (q) => (q.state.data?.some((r) => r.ai.state === "queued" || r.ai.state === "running") ? 8000 : false),
+  });
 }
 export function useReportByCode(code: string) {
   const hydrated = useHydratedFlag();
@@ -38,6 +46,24 @@ export function useReportMutations() {
     updateStatus: useMutation({ mutationFn: async (data: { id: string; status: ReportStatus; note?: string }) => adminUpdateStatus({ data, headers: await adminHeaders() }), onSuccess: invalidate }),
     updatePriority: useMutation({ mutationFn: async (data: { id: string; priority: Priority }) => adminSetPriority({ data, headers: await adminHeaders() }), onSuccess: invalidate }),
     remove: useMutation({ mutationFn: async (id: string) => adminDeleteReport({ data: { id }, headers: await adminHeaders() }), onSuccess: invalidate }),
+    review: useMutation({ mutationFn: async (data: { id: string; outcome: "accepted" | "rejected"; applyPriority: boolean; note?: string | undefined }) => adminReviewRecommendation({ data, headers: await adminHeaders() }), onSuccess: invalidate }),
     clearDemo: useMutation({ mutationFn: async () => adminClearDemo({ headers: await adminHeaders() }), onSuccess: invalidate }),
   };
+}
+
+export const agentKeys = { overview: ["agents", "overview"] as const, runs: (id: string) => ["agents", "runs", id] as const };
+/** Real per-agent execution stats; refreshes automatically. */
+export function useAgentsOverview() {
+  const hydrated = useHydratedFlag();
+  return useQuery({ queryKey: agentKeys.overview, queryFn: () => getAgentsOverview(), enabled: hydrated, refetchInterval: 15000, refetchOnWindowFocus: true });
+}
+/** Admin-only execution records for one report. */
+export function useReportAgentRuns(reportId: string | null, live: boolean) {
+  return useQuery({
+    queryKey: agentKeys.runs(reportId ?? ""),
+    queryFn: async () => getReportAgentRuns({ data: { reportId: reportId! }, headers: await adminHeaders() }),
+    enabled: !!reportId,
+    retry: false,
+    refetchInterval: live ? 5000 : false,
+  });
 }

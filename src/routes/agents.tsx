@@ -1,10 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, CircleDashed, Database, FileInput, KeyRound, PlugZap, UserCheck, Users } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CircleDashed, Database, FileInput, KeyRound, Loader2, PlugZap, UserCheck, Users, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 
-import { formatNumberAr } from "@/lib/format";
+import { useAgentsOverview } from "@/hooks/use-reports";
+import { formatDateAr, formatNumberAr } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { AGENTS } from "@/services/ai/agents";
+import type { AgentDisplayState } from "@/services/ai/agent-stats";
+
+const STATE_BADGE: Record<AgentDisplayState, { label: string; tone: string }> = {
+  untested: { label: "لم يُشغَّل بعد", tone: "border-dashed border-muted-foreground/50 text-muted-foreground" },
+  running: { label: "قيد التشغيل", tone: "border-warning/50 bg-warning/10 text-warning" },
+  completed: { label: "آخر تشغيل ناجح", tone: "border-emerald/50 bg-emerald/10 text-emerald" },
+  failed: { label: "آخر تشغيل فشل", tone: "border-destructive/50 bg-destructive/10 text-destructive" },
+  skipped: { label: "آخر تشغيل متجاوز", tone: "border-border text-muted-foreground" },
+};
 
 
 export const Route = createFileRoute("/agents")({
@@ -29,7 +40,17 @@ const CHECKLIST = [
 ];
 
 function AgentsPage() {
-
+  const { data: ov, isLoading, isError, dataUpdatedAt } = useAgentsOverview();
+  const anySuccess = !!ov?.agents.some((a) => a.completed > 0);
+  const statusTitle = isLoading
+    ? "جارٍ تحميل حالة النظام…"
+    : isError || !ov
+      ? "تعذر تحميل حالة النظام"
+      : !ov.configured
+        ? "مزود الذكاء الاصطناعي غير مهيأ على الخادم"
+        : anySuccess
+          ? `متصل — تم التحقق من تشغيل فعلي (${ov.provider})`
+          : `مهيأ (${ov.provider}) — لم يُسجَّل تشغيل ناجح بعد`;
 
   return (
     <div>
@@ -42,20 +63,23 @@ function AgentsPage() {
         {/* System status */}
         <div className="grid gap-4 md:grid-cols-3">
           <div className="panel flex items-center gap-4 p-5 md:col-span-2">
-            <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-muted">
-              <CircleDashed className="size-6 text-muted-foreground" />
+            <span className={cn("relative grid size-12 shrink-0 place-items-center rounded-full", anySuccess && ov?.configured ? "bg-emerald/15" : "bg-muted")}>
+              {isLoading ? <Loader2 className="size-6 animate-spin text-muted-foreground" /> : anySuccess && ov?.configured ? <CheckCircle2 className="size-6 text-emerald" /> : <CircleDashed className="size-6 text-muted-foreground" />}
             </span>
             <div>
-              <p className="font-bold">حالة النظام: لم يتم التحقق من التشغيل بعد</p>
+              <p className="font-bold">حالة النظام: {statusTitle}</p>
               <p className="mt-1 text-sm leading-7 text-muted-foreground">
-                تُعرض هنا بنية الوكلاء. سيتم التحقق من إعداد المزود ونتائج التحليل الفعلية في مرحلة التفعيل.
+                {ov
+                  ? `بلاغات حقيقية مُحلَّلة: ${formatNumberAr(ov.analyzed)} · تعذر تحليلها: ${formatNumberAr(ov.failedReports)}${ov.model ? ` · النموذج: ${ov.model}` : ""}`
+                  : "تُحسب الحالة من سجل التشغيل الفعلي في قاعدة البيانات."}
               </p>
+              {dataUpdatedAt > 0 && <p className="mt-1 text-xs text-muted-foreground">آخر تحديث: {formatDateAr(new Date(dataUpdatedAt).toISOString())} · يتحدث تلقائيًا</p>}
             </div>
           </div>
           <div className="panel p-5">
             <p className="text-xs text-muted-foreground">بلاغات بانتظار التحليل</p>
-            <p className="mt-1 text-4xl font-black text-primary">—</p>
-            <p className="mt-1 text-xs text-muted-foreground">لم يتم تحميل إحصائيات التحليل بعد</p>
+            <p className="mt-1 text-4xl font-black text-primary">{ov ? formatNumberAr(ov.queued) : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{ov ? `قيد التحليل الآن: ${formatNumberAr(ov.analyzing)}` : "جارٍ التحميل…"}</p>
           </div>
         </div>
 
@@ -84,7 +108,10 @@ function AgentsPage() {
 
         {/* Agent cards */}
         <section className="grid gap-5 md:grid-cols-2">
-          {AGENTS.map((a) => (
+          {AGENTS.map((a) => {
+            const st = ov?.agents.find((x) => x.agent === a.id);
+            const badge = st ? STATE_BADGE[st.lastState] : null;
+            return (
             <article key={a.id} className="panel p-6">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -96,11 +123,22 @@ function AgentsPage() {
                     <p className="text-xs text-muted-foreground" dir="ltr">{a.nameEn}</p>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full border border-dashed border-muted-foreground/50 px-2.5 py-1 text-xs font-semibold text-muted-foreground">
-                  غير مختبر
+                <span className={cn("shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold", badge?.tone ?? "border-dashed border-muted-foreground/50 text-muted-foreground")}>
+                  {badge?.label ?? (isError ? "تعذر التحميل" : "…")}
                 </span>
               </div>
               <p className="leading-7 text-muted-foreground">{a.roleAr}</p>
+              {st && (
+                <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="rounded-lg bg-surface p-2"><CheckCircle2 className="mx-auto mb-1 size-4 text-emerald" /><b className="text-base">{formatNumberAr(st.completed)}</b><p className="text-muted-foreground">ناجح</p></div>
+                  <div className="rounded-lg bg-surface p-2"><XCircle className="mx-auto mb-1 size-4 text-destructive" /><b className="text-base">{formatNumberAr(st.failed)}</b><p className="text-muted-foreground">فشل</p></div>
+                  <div className="rounded-lg bg-surface p-2"><Loader2 className={cn("mx-auto mb-1 size-4 text-warning", st.running > 0 && "animate-spin")} /><b className="text-base">{formatNumberAr(st.running)}</b><p className="text-muted-foreground">قيد التشغيل</p></div>
+                  <p className="col-span-3 text-muted-foreground">
+                    {st.lastRunAt ? `آخر تشغيل: ${formatDateAr(st.lastRunAt)}` : "لا توجد سجلات تشغيل بعد"}
+                    {st.avgDurationMs !== null && <> · متوسط المدة <span dir="ltr">{(st.avgDurationMs / 1000).toFixed(1)}s</span></>}
+                  </p>
+                </div>
+              )}
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <IoList icon={FileInput} title="المدخلات" items={a.inputsAr} />
                 <IoList icon={ArrowLeft} title="المخرجات المتوقعة" items={a.outputsAr} />
@@ -109,7 +147,8 @@ function AgentsPage() {
                 القدرة المطلوبة: <span className="font-semibold text-foreground">{a.capabilityAr}</span>
               </p>
             </article>
-          ))}
+            );
+          })}
         </section>
 
         {/* Integration */}
@@ -131,7 +170,7 @@ interface VerificationAgent { verify(ctx, vision): Promise<VerificationResult> }
 interface DecisionAgent     { plan(ctx, vision, verification): Promise<DecisionResult> }
 interface MonitoringAgent   { check(ctx): Promise<MonitoringResult> }
 
-// src/services/ai/provider.ts — currently returns { configured: false }`}
+// src/services/ai/gateway.server.ts — Gemini, server-only (key in hosting secrets)`}
           </pre>
           <div className="mt-6">
             <Button asChild variant="soft">
