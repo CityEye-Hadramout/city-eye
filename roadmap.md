@@ -15,3 +15,7 @@
 - [ ] Scheduled + admin-triggered monitoring
 - [ ] Wire all six pages to real data
 - [ ] End-to-end test, README, roadmap
+
+## Phase 3 — requested 2026-11-20 (scope limited to two items)
+- [ ] Admin: "عرض التحليل" dialog with the four agents' real outputs + approve/reject (human decision)
+- [ ] Agents page: live per-agent status from agent_runs (success/failed/last run, auto-refresh)
