@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BrainCircuit, CheckCircle2, ClipboardList, Clock, Flame, Search, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, BrainCircuit, Loader2, RotateCw, CheckCircle2, ClipboardList, Clock, Flame, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
@@ -254,6 +254,21 @@ function AdminDashboard() {
                     <Button variant="soft" size="sm" onClick={() => setAnalysisId(r.id)}>
                       <BrainCircuit /> عرض التحليل
                     </Button>
+                    {r.ai.state === "failed" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={m.retryAnalysis.isPending && m.retryAnalysis.variables === r.id}
+                        onClick={() =>
+                          m.retryAnalysis.mutate(r.id, {
+                            onSuccess: (res) => (res.state === "completed" ? toast.success("اكتمل التحليل بنجاح") : toast.error(res.error ?? "تعذر إكمال التحليل")),
+                            onError: (e) => toast.error(e instanceof Error ? e.message : "تعذرت إعادة التحليل"),
+                          })
+                        }
+                      >
+                        {m.retryAnalysis.isPending && m.retryAnalysis.variables === r.id ? <Loader2 className="animate-spin" /> : <RotateCw />} إعادة التحليل
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"

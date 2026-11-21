@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Crosshair, ImagePlus, Loader2, MapPin, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -14,6 +14,7 @@ import { useReportMutations } from "@/hooks/use-reports";
 import { CATEGORY_LIST, CATEGORIES } from "@/lib/domain/catalog";
 import { CATEGORY_IDS, type CategoryId, type GeoPoint } from "@/lib/domain/types";
 import { compressImage } from "@/lib/image";
+import { reverseGeocode } from "@/lib/reverse-geocode";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/report")({
@@ -51,6 +52,25 @@ function ReportPage() {
   const [imageBusy, setImageBusy] = useState(false);
   const [location, setLocation] = useState<GeoPoint | null>(null);
   const [address, setAddress] = useState("");
+  // Readable place name from reverse geocoding; never overwrites what the citizen typed.
+  const addressTouched = useRef(false);
+  const [geo, setGeo] = useState<{ state: "idle" | "loading" | "found" | "missing"; name: string | null }>({ state: "idle", name: null });
+  useEffect(() => {
+    if (!location) { setGeo({ state: "idle", name: null }); return; }
+    const ctrl = new AbortController();
+    setGeo({ state: "loading", name: null });
+    const t = setTimeout(async () => {
+      try {
+        const name = await reverseGeocode(location.lat, location.lng, ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        setGeo({ state: name ? "found" : "missing", name });
+        if (name && !addressTouched.current) setAddress(name);
+      } catch {
+        if (!ctrl.signal.aborted) setGeo({ state: "missing", name: null });
+      }
+    }, 700);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [location]);
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [errors, setErrors] = useState<Partial<Record<"category" | "description" | "location", string>>>({});
@@ -159,7 +179,7 @@ function ReportPage() {
             <Button asChild variant="hero" size="lg">
               <Link to="/track" search={{ code: submitted.code }}>تتبع البلاغ</Link>
             </Button>
-            <Button variant="glass" size="lg" onClick={() => { submissionKey.current = null; setSubmitted(null); setDescription(""); setImage(undefined); setLocation(null); setAddress(""); }}>
+            <Button variant="glass" size="lg" onClick={() => { submissionKey.current = null; setSubmitted(null); setDescription(""); setImage(undefined); setLocation(null); setAddress(""); addressTouched.current = false; }}>
               بلاغ جديد
             </Button>
           </div>
@@ -263,7 +283,15 @@ function ReportPage() {
             )}
             <div className="space-y-2">
               <Label htmlFor="addr">وصف العنوان (اختياري)</Label>
-              <Input id="addr" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} placeholder="الحي، الشارع، معلم قريب" className="bg-surface" />
+              <Input id="addr" value={address} onChange={(e) => { addressTouched.current = true; setAddress(e.target.value); }} maxLength={200} placeholder="الحي، الشارع، معلم قريب" className="bg-surface" />
+              {geo.state === "loading" && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> جارٍ تحديد اسم الموقع…</p>}
+              {geo.state === "missing" && <p className="text-xs text-muted-foreground">تعذر معرفة اسم هذا الموقع — يمكنك كتابة العنوان يدويًا.</p>}
+              {geo.state === "found" && geo.name && address !== geo.name && (
+                <button type="button" className="text-xs text-primary underline-offset-2 hover:underline" onClick={() => { setAddress(geo.name!); addressTouched.current = false; }}>
+                  استخدام الاسم المقترح: {geo.name}
+                </button>
+              )}
+              {geo.state === "found" && address === geo.name && <p className="text-xs text-muted-foreground">تم تحديد الاسم تلقائيًا من خريطة OpenStreetMap ويمكنك تعديله.</p>}
             </div>
           </div>
 

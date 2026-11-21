@@ -83,8 +83,9 @@ function buildContext(r: ReportRow, imageDataUrl: string | null, nearby: NearbyR
   };
 }
 
-function runHooks(reportId: string, pipelineId: string, trigger: Trigger, aiBase: () => Record<string, unknown>) {
+function runHooks(reportId: string, pipelineId: string, trigger: Trigger, aiBase: () => Record<string, unknown>, modelOf?: () => string) {
   const runIds = new Map<AgentId, string>();
+  const usedModels = new Set<string>();
   const startedAt = new Map<AgentId, number>();
   return {
     async onAgentStart(agent: AgentId, input: unknown) {
@@ -99,8 +100,12 @@ function runHooks(reportId: string, pipelineId: string, trigger: Trigger, aiBase
     },
     async onAgentDone(agent: AgentId, output: unknown) {
       const id = runIds.get(agent);
-      if (id) await supabaseAdmin.from("agent_runs").update({ state: "completed", output: asJson(output), finished_at: new Date().toISOString() }).eq("id", id);
+      // Record the model that actually answered (primary or fallback after a temporary failure).
+      const model = agent === "monitoring" || !modelOf ? undefined : modelOf();
+      if (model) usedModels.add(model);
+      if (id) await supabaseAdmin.from("agent_runs").update({ state: "completed", output: asJson(output), finished_at: new Date().toISOString(), ...(model ? { model } : {}) }).eq("id", id);
     },
+    usedModels: () => [...usedModels],
     async onAgentFail(agent: AgentId, error: string) {
       const id = runIds.get(agent);
       if (id) await supabaseAdmin.from("agent_runs").update({ state: "failed", error: error.slice(0, 500), finished_at: new Date().toISOString() }).eq("id", id);
@@ -131,12 +136,9 @@ export async function runReportPipeline(reportId: string, trigger: Trigger): Pro
   const [{ nearby, monitored }, imageDataUrl] = await Promise.all([loadNearby(r), loadImageDataUrl(r.image_path)]);
   const session = createGatewaySession();
   const provider = createGatewayAgentProvider(session, monitored);
-  const state = await runAgentPipeline(
-    provider,
-    buildContext(r, imageDataUrl, nearby),
-    pipelineId,
-    runHooks(r.id, pipelineId, trigger, () => claimed.running),
-  );
+  const hooks = runHooks(r.id, pipelineId, trigger, () => claimed.running, () => session.lastModel);
+  let state = await runAgentPipeline(provider, buildContext(r, imageDataUrl, nearby), pipelineId, hooks);
+  if (state.state === "completed" && hooks.usedModels().length) state = { ...state, model: hooks.usedModels().join(" + ") };
   await supabaseAdmin.from("reports").update({ ai: asJson(state) }).eq("id", r.id);
   return state;
 }
@@ -168,7 +170,9 @@ export async function retryReport(reportId: string) {
   if (!data || data.is_demo) throw new Error("لا يمكن تحليل البلاغات التجريبية");
   const ai = parseAi(data.ai);
   if (ai.state === "running" && Date.now() - new Date(ai.startedAt).getTime() < STALE_MS) throw new Error("التحليل قيد التنفيذ حاليًا");
-  await supabaseAdmin.from("reports").update({ ai: asJson({ state: "queued", queuedAt: new Date().toISOString() }) }).eq("id", reportId);
+  if (ai.state === "completed") throw new Error("اكتمل تحليل هذا البلاغ بالفعل");
+  // Re-queue the same report row (no new report is created); the atomic claim prevents parallel runs.
+  await supabaseAdmin.from("reports").update({ ai: asJson({ state: "queued", queuedAt: new Date().toISOString() }) }).eq("id", reportId).neq("ai->>state", "running");
   return runReportPipeline(reportId, "admin");
 }
 
@@ -191,7 +195,7 @@ export async function reconsiderDecision(reportId: string) {
   const session = createGatewaySession();
   const provider = createGatewayAgentProvider(session, monitored);
   const ctx = { ...buildContext(r, null, nearby), monitoringFeedback: feedback };
-  const hooks = runHooks(r.id, pipelineId, "admin", () => ({ ...ai }));
+  const hooks = runHooks(r.id, pipelineId, "admin", () => ({ ...ai }), () => session.lastModel);
   try {
     await hooks.onAgentStart("decision", { vision: ai.vision, verification: ai.verification, monitoringFeedback: feedback });
     const decision = await provider.decision!.plan(ctx, ai.vision, ai.verification);

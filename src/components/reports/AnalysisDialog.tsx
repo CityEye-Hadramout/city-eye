@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Loader2, MapPin, RotateCw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -77,7 +77,7 @@ export function AnalysisDialog({
   const ai = report?.ai;
   const live = ai?.state === "queued" || ai?.state === "running";
   const runs = useReportAgentRuns(open && report ? report.id : null, live);
-  const { review } = useReportMutations();
+  const { review, retryAnalysis } = useReportMutations();
   const [applyPriority, setApplyPriority] = useState(true);
   const [note, setNote] = useState("");
 
@@ -106,6 +106,7 @@ export function AnalysisDialog({
           </DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-2">
             {CATEGORIES[report.category].labelAr} · <AiPendingBadge state={ai.state} />
+            <span className="flex w-full items-center gap-1 text-xs"><MapPin className="size-3" />{report.location.address || <span dir="ltr">{report.location.lat.toFixed(5)}, {report.location.lng.toFixed(5)}</span>}</span>
           </DialogDescription>
         </DialogHeader>
 
@@ -188,7 +189,25 @@ export function AnalysisDialog({
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-surface p-4 text-sm leading-7">
-            {ai.state === "failed" && <p className="text-destructive">تعذر التحليل في مرحلة «{agentName(ai.stage ?? "")}»: {ai.error}</p>}
+            {ai.state === "failed" && (
+              <>
+                <p className="text-destructive">تعذر التحليل في مرحلة «{agentName(ai.stage ?? "")}»: {ai.error}</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  disabled={retryAnalysis.isPending}
+                  onClick={() =>
+                    retryAnalysis.mutate(report.id, {
+                      onSuccess: (res) => (res.state === "completed" ? toast.success("اكتمل التحليل بنجاح") : toast.error(res.error ?? "تعذر إكمال التحليل")),
+                      onError: (e) => toast.error(e instanceof Error ? e.message : "تعذرت إعادة التحليل"),
+                    })
+                  }
+                >
+                  {retryAnalysis.isPending ? <Loader2 className="animate-spin" /> : <RotateCw />} إعادة التحليل
+                </Button>
+              </>
+            )}
             {ai.state === "queued" && <p>البلاغ في قائمة الانتظار ولم يبدأ التحليل بعد.</p>}
             {ai.state === "running" && <p className="flex items-center gap-2"><Loader2 className="size-4 animate-spin" /> جارٍ التحليل — المرحلة الحالية: {agentName(ai.stage)}</p>}
             {ai.state === "not_configured" && <p>لم يُحلَّل هذا البلاغ لأن مزود الذكاء الاصطناعي لم يكن مهيأً عند إرساله.</p>}

@@ -36,3 +36,6 @@ use the editor.
 - Leaflet maps are browser-only: import them only through src/components/map/LazyMaps.tsx (ClientOnly + lazy).
 - Default city and branding live in src/config/app.ts.
 - Report priority is set by an administrator; nothing auto-assigns it before real AI integration.
+
+- Gemini calls go through structuredCall in gateway.server.ts, which alone owns retry/fallback (SDK maxRetries stays 0) so temporary vs permanent errors are handled in one place.
+- Reverse geocoding runs in the browser via src/lib/reverse-geocode.ts (free OSM Nominatim, debounced) and only pre-fills the editable address field; coordinates remain the source of truth.

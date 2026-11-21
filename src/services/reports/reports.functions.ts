@@ -108,6 +108,19 @@ export const adminReviewRecommendation = createServerFn({ method: "POST" })
     return review;
   });
 
+/** Admin-only: re-run the four-agent analysis on the same report after a failure (no new report). */
+export const adminRetryAnalysis = createServerFn({ method: "POST" })
+  .middleware([requireAdmin])
+  .inputValidator((d: unknown) => idSchema.parse(d))
+  .handler(async ({ data }) => {
+    const { enforceRateLimit } = await import("@/lib/server/rate-limit.server");
+    await enforceRateLimit("ai-retry", 10, 600);
+    const { retryReport } = await import("@/services/ai/runner.server");
+    const state = await retryReport(data.id);
+    if (!state) throw new Error("التحليل قيد التنفيذ بالفعل لهذا البلاغ");
+    return { state: state.state, error: state.state === "failed" ? state.error : null };
+  });
+
 export const adminDeleteReport = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
   .inputValidator((d: unknown) => idSchema.parse(d))

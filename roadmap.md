@@ -19,3 +19,8 @@
 ## Phase 3 — requested 2026-11-20 (scope limited to two items)
 - [x] Admin: "عرض التحليل" dialog with the four agents' real outputs + approve/reject (human decision) — built; live admin sign-in not verifiable from the sandbox
 - [x] Agents page: live per-agent status from agent_runs (success/failed/last run, auto-refresh every 15s) — verified in browser against real DB rows
+
+## Phase 4 — requested 2026-11-21
+- [x] Gemini: auto-retry (2s, 5s) on temporary errors, then fallbacks gemini-3.7-flash → gemini-3.5-flash — unit-tested; live retry of CE-BKSFTXVS completed on primary model
+- [x] Admin: "إعادة التحليل" button for failed reports (same report, no duplicate; report count unchanged in live test)
+- [x] Reverse geocoding (OpenStreetMap Nominatim, Arabic) fills the address on map pick; manual entry kept; coordinates unchanged — verified in browser desktop + mobile

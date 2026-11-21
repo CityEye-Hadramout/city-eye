@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { NewReportInput, Priority, ReportStatus } from "@/lib/domain/types";
-import { submitReport, trackReport, listPublicReports, listAdminReports, adminUpdateStatus, adminSetPriority, adminDeleteReport, adminClearDemo, getAdminSession, adminReviewRecommendation } from "@/services/reports/reports.functions";
+import { submitReport, trackReport, listPublicReports, listAdminReports, adminUpdateStatus, adminSetPriority, adminDeleteReport, adminClearDemo, getAdminSession, adminReviewRecommendation, adminRetryAnalysis } from "@/services/reports/reports.functions";
 import { getAgentsOverview, getReportAgentRuns } from "@/services/ai/ai.functions";
 
 function useHydratedFlag() {
@@ -47,6 +47,13 @@ export function useReportMutations() {
     updatePriority: useMutation({ mutationFn: async (data: { id: string; priority: Priority }) => adminSetPriority({ data, headers: await adminHeaders() }), onSuccess: invalidate }),
     remove: useMutation({ mutationFn: async (id: string) => adminDeleteReport({ data: { id }, headers: await adminHeaders() }), onSuccess: invalidate }),
     review: useMutation({ mutationFn: async (data: { id: string; outcome: "accepted" | "rejected"; applyPriority: boolean; note?: string | undefined }) => adminReviewRecommendation({ data, headers: await adminHeaders() }), onSuccess: invalidate }),
+    retryAnalysis: useMutation({
+      mutationFn: async (id: string) => adminRetryAnalysis({ data: { id }, headers: await adminHeaders() }),
+      // The run takes a while: refresh shortly after start so the "running" state and live polling kick in.
+      onMutate: () => { setTimeout(invalidate, 1500); },
+      onSuccess: invalidate,
+      onSettled: () => qc.invalidateQueries({ queryKey: ["agents"] }),
+    }),
     clearDemo: useMutation({ mutationFn: async () => adminClearDemo({ headers: await adminHeaders() }), onSuccess: invalidate }),
   };
 }
