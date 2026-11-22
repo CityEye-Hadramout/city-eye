@@ -192,54 +192,8 @@ export async function createReport(
     );
   }
 
-  // Automatically execute the multi-agent pipeline.
-  if (isAiConfigured()) {
-    console.log("[City Eye AI] Starting:", row.id);
-
-    try {
-      const { runReportPipeline } = await import(
-        "@/services/ai/runner.server"
-      );
-
-      const result = await runReportPipeline(
-        row.id,
-        "auto"
-      );
-
-      console.log(
-        "[City Eye AI] Pipeline result:",
-        result?.state
-      );
-
-      if (result) {
-        return {
-          id: row.id,
-          code: row.code,
-          aiState: result.state,
-        };
-      }
-    } catch (error) {
-      console.error(
-        "[City Eye AI] Pipeline failed:",
-        error
-      );
-    }
-
-    const { data: current } = await supabaseAdmin
-      .from("reports")
-      .select("ai")
-      .eq("id", row.id)
-      .maybeSingle();
-
-    if (current) {
-      return {
-        id: row.id,
-        code: row.code,
-        aiState: parseAi(current.ai).state,
-      };
-    }
-  }
-
+  // The four agents run in the background (startReportAnalysis / scheduled queue processor),
+  // so the citizen gets the tracking code as soon as the report is saved.
   return {
     id: row.id,
     code: row.code,
@@ -356,4 +310,21 @@ export async function publicStats(): Promise<PublicStats> {
 
     demo: rows.length - real.length,
   };
+}
+/**
+ * Starts (or resumes) the background analysis of one citizen report identified by its tracking code.
+ * Only real reports that are waiting or stuck are touched; a report already being analysed is left alone.
+ */
+export async function startAnalysisByCode(rawCode: string): Promise<{ state: string }> {
+  const code = normalizeTrackingCode(rawCode);
+  if (!isValidTrackingCode(code)) return { state: "unknown" };
+  const { data: r } = await supabaseAdmin.from("reports").select("id, ai, is_demo").eq("code", code).maybeSingle();
+  if (!r || r.is_demo) return { state: "unknown" };
+  const ai = parseAi(r.ai);
+  if (ai.state !== "queued" && ai.state !== "running") return { state: ai.state };
+  const { startQueuedReport } = await import("@/services/ai/runner.server");
+  const result = await startQueuedReport(r.id);
+  if (result) return { state: result.state };
+  const { data: cur } = await supabaseAdmin.from("reports").select("ai").eq("id", r.id).maybeSingle();
+  return { state: cur ? parseAi(cur.ai).state : "unknown" };
 }

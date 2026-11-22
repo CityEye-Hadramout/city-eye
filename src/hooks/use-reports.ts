@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { NewReportInput, Priority, ReportStatus } from "@/lib/domain/types";
-import { submitReport, trackReport, listPublicReports, listAdminReports, adminUpdateStatus, adminSetPriority, adminDeleteReport, adminClearDemo, getAdminSession, adminReviewRecommendation, adminRetryAnalysis } from "@/services/reports/reports.functions";
+import { submitReport, trackReport, listPublicReports, listAdminReports, adminUpdateStatus, adminSetPriority, adminDeleteReport, adminClearDemo, getAdminSession, adminReviewRecommendation, adminRetryAnalysis, startReportAnalysis } from "@/services/reports/reports.functions";
 import { getAgentsOverview, getReportAgentRuns } from "@/services/ai/ai.functions";
 
 function useHydratedFlag() {
@@ -36,7 +36,28 @@ export function useAdminReports() {
 }
 export function useReportByCode(code: string) {
   const hydrated = useHydratedFlag();
-  return useQuery({ queryKey: reportKeys.byCode(code), queryFn: () => trackReport({ data: { code } }), enabled: hydrated && code.length >= 3 && code.length <= 20, retry: false });
+  return useQuery({
+    queryKey: reportKeys.byCode(code),
+    queryFn: () => trackReport({ data: { code } }),
+    enabled: hydrated && code.length >= 3 && code.length <= 20,
+    retry: false,
+    // Refresh the analysis status automatically while the agents are still working.
+    refetchInterval: (q) => (q.state.data && (q.state.data.aiState === "queued" || q.state.data.aiState === "running") ? 25000 : false),
+  });
+}
+
+/**
+ * Starts the four agents in the background for a saved report and refreshes its status when done.
+ * Not awaited by the UI; if the page closes, the scheduled queue processor or the next tracking visit resumes it.
+ */
+export function useStartAnalysis() {
+  const qc = useQueryClient();
+  return (code: string) => {
+    void startReportAnalysis({ data: { code } })
+      .catch(() => null)
+      .finally(() => qc.invalidateQueries({ queryKey: reportKeys.byCode(code) }));
+    setTimeout(() => qc.invalidateQueries({ queryKey: reportKeys.byCode(code) }), 3000);
+  };
 }
 export function useReportMutations() {
   const qc = useQueryClient();

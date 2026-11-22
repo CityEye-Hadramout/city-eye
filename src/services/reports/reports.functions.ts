@@ -24,6 +24,16 @@ export const trackReport = createServerFn({ method: "POST" })
     return trackByCode(data.code);
   });
 
+/** Public: kick the background analysis of a saved report (idempotent; queued/stuck reports only). */
+export const startReportAnalysis = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => codeSchema.parse(d))
+  .handler(async ({ data }) => {
+    const { enforceRateLimit } = await import("@/lib/server/rate-limit.server");
+    await enforceRateLimit("ai-start", 10, 600);
+    const { startAnalysisByCode } = await import("./reports.server");
+    return startAnalysisByCode(data.code);
+  });
+
 export const listPublicReports = createServerFn({ method: "GET" }).handler(async () => {
   const { listPublic } = await import("./reports.server");
   return listPublic();

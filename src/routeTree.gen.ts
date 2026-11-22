@@ -15,6 +15,7 @@ import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as MapRouteImport } from './routes/map'
 import { Route as ReportRouteImport } from './routes/report'
 import { Route as TrackRouteImport } from './routes/track'
+import { Route as ApiPublicProcessAiQueueRouteImport } from './routes/api/public/process-ai-queue'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const TrackRoute = TrackRouteImport.update({
   path: '/track',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicProcessAiQueueRoute = ApiPublicProcessAiQueueRouteImport.update({
+  id: '/api/public/process-ai-queue',
+  path: '/api/public/process-ai-queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +60,7 @@ export interface FileRoutesByFullPath {
   '/map': typeof MapRoute
   '/report': typeof ReportRoute
   '/track': typeof TrackRoute
+  '/api/public/process-ai-queue': typeof ApiPublicProcessAiQueueRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/map': typeof MapRoute
   '/report': typeof ReportRoute
   '/track': typeof TrackRoute
+  '/api/public/process-ai-queue': typeof ApiPublicProcessAiQueueRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,13 +79,36 @@ export interface FileRoutesById {
   '/map': typeof MapRoute
   '/report': typeof ReportRoute
   '/track': typeof TrackRoute
+  '/api/public/process-ai-queue': typeof ApiPublicProcessAiQueueRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/agents' | '/map' | '/report' | '/track'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/agents'
+    | '/map'
+    | '/report'
+    | '/track'
+    | '/api/public/process-ai-queue'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/agents' | '/map' | '/report' | '/track'
-  id: '__root__' | '/' | '/admin' | '/agents' | '/map' | '/report' | '/track'
+  to:
+    | '/'
+    | '/admin'
+    | '/agents'
+    | '/map'
+    | '/report'
+    | '/track'
+    | '/api/public/process-ai-queue'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/agents'
+    | '/map'
+    | '/report'
+    | '/track'
+    | '/api/public/process-ai-queue'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -87,6 +118,7 @@ export interface RootRouteChildren {
   MapRoute: typeof MapRoute
   ReportRoute: typeof ReportRoute
   TrackRoute: typeof TrackRoute
+  ApiPublicProcessAiQueueRoute: typeof ApiPublicProcessAiQueueRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -133,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TrackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/process-ai-queue': {
+      id: '/api/public/process-ai-queue'
+      path: '/api/public/process-ai-queue'
+      fullPath: '/api/public/process-ai-queue'
+      preLoaderRoute: typeof ApiPublicProcessAiQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -143,6 +182,7 @@ const rootRouteChildren: RootRouteChildren = {
   MapRoute: MapRoute,
   ReportRoute: ReportRoute,
   TrackRoute: TrackRoute,
+  ApiPublicProcessAiQueueRoute: ApiPublicProcessAiQueueRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

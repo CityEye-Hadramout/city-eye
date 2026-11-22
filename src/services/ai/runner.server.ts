@@ -10,9 +10,9 @@ import { AI_MODEL, AiGatewayError, createGatewaySession, isAiConfigured } from "
 import { DUPLICATE_RADIUS_M, findHotspots, findOverdue, registerFollowUp, SLA_DAYS, ageDays, isOpen, effectivePriority, type MonitoredReport } from "./monitoring-rules";
 import { runAgentPipeline } from "./pipeline";
 import type { AgentContext, NearbyReport } from "./types";
+import { STALE_MS, staleNext } from "./stale-policy";
 
 type Trigger = "auto" | "admin" | "schedule";
-const STALE_MS = 10 * 60 * 1000;
 const RULES_MODEL = "rules:monitoring-v1";
 const asJson = (v: unknown) => v as Json;
 
@@ -96,7 +96,12 @@ function runHooks(reportId: string, pipelineId: string, trigger: Trigger, aiBase
         .select("id")
         .single();
       if (data) runIds.set(agent, data.id);
-      await supabaseAdmin.from("reports").update({ ai: asJson({ ...aiBase(), stage: agent }) }).eq("id", reportId);
+      const base = aiBase();
+      const live = base["state"] === "running";
+      // Heartbeat for stuck-job detection; only the run that owns the report (same pipelineId) may write.
+      let u = supabaseAdmin.from("reports").update({ ai: asJson({ ...base, stage: agent, ...(live ? { heartbeatAt: new Date().toISOString() } : {}) }) }).eq("id", reportId);
+      if (live) u = u.eq("ai->>pipelineId", pipelineId);
+      await u;
     },
     async onAgentDone(agent: AgentId, output: unknown) {
       const id = runIds.get(agent);
@@ -115,7 +120,10 @@ function runHooks(reportId: string, pipelineId: string, trigger: Trigger, aiBase
 
 /** Atomically moves a queued report to running; returns null if another worker owns it. */
 async function claim(reportId: string, pipelineId: string) {
-  const running = { state: "running", startedAt: new Date().toISOString(), stage: "vision", pipelineId };
+  const { data: cur } = await supabaseAdmin.from("reports").select("ai").eq("id", reportId).maybeSingle();
+  const prev = cur ? parseAi(cur.ai) : null;
+  const attempts = (prev?.state === "queued" ? (prev.attempts ?? 0) : 0) + 1;
+  const running = { state: "running", startedAt: new Date().toISOString(), stage: "vision", pipelineId, attempts };
   const { data } = await supabaseAdmin
     .from("reports")
     .update({ ai: asJson(running) })
@@ -139,23 +147,25 @@ export async function runReportPipeline(reportId: string, trigger: Trigger): Pro
   const hooks = runHooks(r.id, pipelineId, trigger, () => claimed.running, () => session.lastModel);
   let state = await runAgentPipeline(provider, buildContext(r, imageDataUrl, nearby), pipelineId, hooks);
   if (state.state === "completed" && hooks.usedModels().length) state = { ...state, model: hooks.usedModels().join(" + ") };
-  await supabaseAdmin.from("reports").update({ ai: asJson(state) }).eq("id", r.id);
+  // A run that was superseded (recovered as stuck and restarted) must not overwrite the newer one.
+  await supabaseAdmin.from("reports").update({ ai: asJson(state) }).eq("id", r.id).eq("ai->>pipelineId", pipelineId);
   return state;
 }
 
-/** Recovers runs interrupted mid-way (closed tab, worker eviction) so they can be retried. */
-export async function recoverStale() {
+/**
+ * Prevents stuck jobs: a run that stopped reporting (closed tab, worker eviction) is put back in the
+ * queue until MAX_ATTEMPTS, then marked failed so an admin can use "إعادة التحليل".
+ */
+export async function recoverStale(reportId?: string) {
   const cutoff = Date.now() - STALE_MS;
-  const { data } = await supabaseAdmin.from("reports").select("id, ai").eq("ai->>state", "running").limit(50);
+  let q = supabaseAdmin.from("reports").select("id, ai").eq("ai->>state", "running").limit(50);
+  if (reportId) q = q.eq("id", reportId);
+  const { data } = await q;
   for (const r of data ?? []) {
     const ai = parseAi(r.ai);
-    if (ai.state === "running" && new Date(ai.startedAt).getTime() < cutoff) {
-      await supabaseAdmin
-        .from("reports")
-        .update({ ai: asJson({ state: "failed", at: new Date().toISOString(), stage: ai.stage, error: "انقطع التنفيذ قبل اكتماله — يمكن إعادة المحاولة", pipelineId: ai.pipelineId }) })
-        .eq("id", r.id)
-        .eq("ai->>state", "running");
-    }
+    const next = staleNext(ai, Date.now());
+    if (!next || ai.state !== "running") continue;
+    await supabaseAdmin.from("reports").update({ ai: asJson(next) }).eq("id", r.id).eq("ai->>state", "running").eq("ai->>pipelineId", ai.pipelineId);
   }
   await supabaseAdmin
     .from("agent_runs")
@@ -164,12 +174,18 @@ export async function recoverStale() {
     .lt("started_at", new Date(cutoff).toISOString());
 }
 
+/** Background start for one citizen report: recovers it if stuck, then runs the pipeline once if queued. */
+export async function startQueuedReport(reportId: string) {
+  await recoverStale(reportId);
+  return runReportPipeline(reportId, "auto");
+}
+
 /** Admin retry: re-queue a non-running report and execute the full pipeline again. */
 export async function retryReport(reportId: string) {
   const { data } = await supabaseAdmin.from("reports").select("ai, is_demo").eq("id", reportId).single();
   if (!data || data.is_demo) throw new Error("لا يمكن تحليل البلاغات التجريبية");
   const ai = parseAi(data.ai);
-  if (ai.state === "running" && Date.now() - new Date(ai.startedAt).getTime() < STALE_MS) throw new Error("التحليل قيد التنفيذ حاليًا");
+  if (ai.state === "running" && !staleNext(ai, Date.now())) throw new Error("التحليل قيد التنفيذ حاليًا");
   if (ai.state === "completed") throw new Error("اكتمل تحليل هذا البلاغ بالفعل");
   // Re-queue the same report row (no new report is created); the atomic claim prevents parallel runs.
   await supabaseAdmin.from("reports").update({ ai: asJson({ state: "queued", queuedAt: new Date().toISOString() }) }).eq("id", reportId).neq("ai->>state", "running");

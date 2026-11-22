@@ -1,0 +1,24 @@
+# Runs City Eye's four AI agents for reports still waiting (e.g. the citizen closed the page),
+# and recovers interrupted runs. Free on GitHub Actions; needs two repository secrets:
+#   CITY_EYE_URL     — e.g. https://<your-app>.lovable.app (no trailing slash)
+#   AI_QUEUE_SECRET  — the same value saved in the app's AI_QUEUE_SECRET secret
+name: Process AI queue
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+concurrency:
+  group: process-ai-queue
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Process waiting reports
+        env:
+          CITY_EYE_URL: ${{ secrets.CITY_EYE_URL }}
+          AI_QUEUE_SECRET: ${{ secrets.AI_QUEUE_SECRET }}
+        run: |
+          if [ -z "$CITY_EYE_URL" ] || [ -z "$AI_QUEUE_SECRET" ]; then echo "Secrets not set — skipping"; exit 0; fi
+          curl -fsS -m 1080 -X POST "$CITY_EYE_URL/api/public/process-ai-queue" -H "Authorization: Bearer $AI_QUEUE_SECRET"

@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, MapPin, Search, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { AiPendingBadge, CategoryChip, DemoTag, PriorityBadge, StatusBadge } from "@/components/reports/Badges";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useReportByCode } from "@/hooks/use-reports";
+import { useReportByCode, useStartAnalysis } from "@/hooks/use-reports";
 import { STATUS_FLOW, STATUSES } from "@/lib/domain/catalog";
 import { normalizeTrackingCode } from "@/lib/domain/code";
 import { formatDateAr } from "@/lib/format";
@@ -34,6 +34,16 @@ function TrackPage() {
   const [input, setInput] = useState(code);
   useEffect(() => setInput(code), [code]);
   const { data: report, isFetching, isFetched, isError } = useReportByCode(code);
+  // Resume analysis that was waiting or interrupted (e.g. the citizen closed the page after submitting).
+  const startAnalysis = useStartAnalysis();
+  const kicked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!report || kicked.current === report.code) return;
+    if (report.aiState === "queued" || report.aiState === "running") {
+      kicked.current = report.code;
+      startAnalysis(report.code);
+    }
+  }, [report, startAnalysis]);
 
   return (
     <div>

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useReportMutations } from "@/hooks/use-reports";
+import { useReportByCode, useReportMutations, useStartAnalysis } from "@/hooks/use-reports";
 import { CATEGORY_LIST, CATEGORIES } from "@/lib/domain/catalog";
 import { CATEGORY_IDS, type CategoryId, type GeoPoint } from "@/lib/domain/types";
 import { compressImage } from "@/lib/image";
@@ -76,6 +76,8 @@ function ReportPage() {
   const [errors, setErrors] = useState<Partial<Record<"category" | "description" | "location", string>>>({});
   const [locating, setLocating] = useState(false);
   const [submitted, setSubmitted] = useState<{ id: string; code: string; aiState: string } | null>(null)
+  const startAnalysis = useStartAnalysis();
+  const live = useReportByCode(submitted?.code ?? "");
   const submissionKey = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -148,6 +150,7 @@ function ReportPage() {
         reporterContact: d.reporterContact,
       });
       setSubmitted(report);
+      if (report.aiState === "queued") startAnalysis(report.code);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "تعذر حفظ البلاغ");
@@ -174,7 +177,7 @@ function ReportPage() {
               <Copy />
             </Button>
           </div>
-          <div className="mt-5 flex justify-center"><AiPendingBadge state={submitted.aiState} /></div>
+          <div className="mt-5 flex justify-center"><AiPendingBadge state={live.data?.aiState ?? submitted.aiState} /></div>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button asChild variant="hero" size="lg">
               <Link to="/track" search={{ code: submitted.code }}>تتبع البلاغ</Link>

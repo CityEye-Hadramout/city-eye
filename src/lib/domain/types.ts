@@ -45,8 +45,8 @@ export type AgentStage = "vision" | "verification" | "decision" | "monitoring";
 export type AiAnalysisState =
   | { state: "not_configured" }
   | { state: "skipped"; reason: string }
-  | { state: "queued"; queuedAt: string }
-  | { state: "running"; startedAt: string; stage: AgentStage; pipelineId: string }
+  | { state: "queued"; queuedAt: string; attempts?: number | undefined }
+  | { state: "running"; startedAt: string; stage: AgentStage; pipelineId: string; attempts?: number | undefined; heartbeatAt?: string | undefined }
   | { state: "failed"; at: string; stage: AgentStage | null; error: string; pipelineId?: string | undefined }
   | {
       state: "completed";
