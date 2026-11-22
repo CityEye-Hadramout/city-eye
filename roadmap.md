@@ -24,3 +24,10 @@
 - [x] Gemini: auto-retry (2s, 5s) on temporary errors, then fallbacks gemini-3.7-flash → gemini-3.5-flash — unit-tested; live retry of CE-BKSFTXVS completed on primary model
 - [x] Admin: "إعادة التحليل" button for failed reports (same report, no duplicate; report count unchanged in live test)
 - [x] Reverse geocoding (OpenStreetMap Nominatim, Arabic) fills the address on map pick; manual entry kept; coordinates unchanged — verified in browser desktop + mobile
+
+## Phase 5 — requested 2026-11-22: fast submission + background analysis
+- [x] Submission saves the report and returns the tracking code immediately (~6.5 s in browser test, was minutes)
+- [x] Agents start in a separate background call; success and tracking pages refresh the status automatically
+- [x] Stuck jobs: no agent activity for 15 min → re-queued (max 3 attempts) → failed with admin "إعادة التحليل"; superseded runs cannot overwrite newer ones
+- [x] Scheduled processor `/api/public/process-ai-queue` (secret-protected, 3 reports per run) + GitHub Actions schedule every 15 min
+- [ ] GitHub repository secrets CITY_EYE_URL and AI_QUEUE_SECRET — must be added by the owner (blocked: needs GitHub settings access)

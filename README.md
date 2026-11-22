@@ -60,3 +60,19 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+
+## Background AI analysis (scheduled processor)
+
+Reports are saved instantly and analysed in the background. If the citizen closes the page, a free
+GitHub Actions schedule (`.github/workflows/process-ai-queue.yml`, every 15 minutes) finishes waiting
+reports and recovers stuck ones. Setup (one time):
+
+1. In the app's secrets, `AI_QUEUE_SECRET` holds a random value.
+2. In GitHub → repository → Settings → Secrets and variables → Actions, add:
+   - `AI_QUEUE_SECRET` — the same value.
+   - `CITY_EYE_URL` — the app address, e.g. the published `https://….lovable.app` URL (no trailing slash).
+3. Run the workflow once from the Actions tab ("Process AI queue" → Run workflow) to confirm.
+
+Stuck-job rule: if no agent has started for 15 minutes, the report goes back to the queue (up to 3
+attempts), then it is marked failed and an administrator can press "إعادة التحليل".

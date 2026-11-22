@@ -39,3 +39,4 @@ use the editor.
 
 - Gemini calls go through structuredCall in gateway.server.ts, which alone owns retry/fallback (SDK maxRetries stays 0) so temporary vs permanent errors are handled in one place.
 - Reverse geocoding runs in the browser via src/lib/reverse-geocode.ts (free OSM Nominatim, debounced) and only pre-fills the editable address field; coordinates remain the source of truth.
+- Report submission never waits for AI: reports are saved as queued and analysed by startReportAnalysis (browser kick) or the secret-protected /api/public/process-ai-queue scheduler, because Workers cancel work when the page closes.
